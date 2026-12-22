@@ -1,6 +1,6 @@
 ; Inno Setup Script for armin-vpn (Windows x64) - supports clean in-place upgrades
 #define MyAppName "armin-vpn"
-#define MyAppVersion "3.0.0"
+#define MyAppVersion "3.0.1"
 #define MyAppPublisher "Armin"
 #define MyAppExeName "armin-vpn.exe"
 
@@ -29,7 +29,7 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=3.0.0.0
+VersionInfoVersion=3.0.1.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoProductName={#MyAppName}
 VersionInfoDescription={#MyAppName} Setup

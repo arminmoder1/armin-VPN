@@ -1,11 +1,15 @@
 package com.arminvpn.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -21,6 +25,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.util.concurrent.Executors
@@ -112,8 +117,17 @@ class MainActivity : AppCompatActivity() {
         applyLanguage()
         switchTab(0)
         updateConnectionUi(ArminVpnService.isRunning)
+        requestNotificationPermissionIfNeeded()
         checkAccountOnStartup()
         handler.post(ticker)
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -277,13 +291,13 @@ class MainActivity : AppCompatActivity() {
             tvStatus.text = if (isFa()) "● متصل است" else "● Connected"
             tvStatus.setTextColor(Color.parseColor("#4ADE80"))
             btnConnect.text = if (isFa()) "قطع اتصال" else "Disconnect"
-            btnConnect.setBackgroundColor(Color.parseColor("#991B1B"))
+            btnConnect.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#991B1B"))
             btnConnect.setTextColor(Color.WHITE)
         } else {
             tvStatus.text = if (isFa()) "● قطع است" else "● Disconnected"
             tvStatus.setTextColor(Color.parseColor("#EF4444"))
             btnConnect.text = if (isFa()) "اتصال" else "Connect"
-            btnConnect.setBackgroundColor(Color.parseColor("#14B8A6"))
+            btnConnect.backgroundTintList = ColorStateList.valueOf(Color.parseColor("#14B8A6"))
             btnConnect.setTextColor(Color.parseColor("#042420"))
             tvTimer.text = "00:00:00"
             tvDownSpeed.text = "0 KB/s"
@@ -459,7 +473,7 @@ class MainActivity : AppCompatActivity() {
             putExtra(ArminVpnService.EXTRA_LABEL, selectedServer.label)
             putExtra(ArminVpnService.EXTRA_SPLIT, splitTunnel)
         }
-        startService(intent)
+        ContextCompat.startForegroundService(this, intent)
     }
 
     private fun stopVpn() {

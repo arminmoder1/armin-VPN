@@ -15,6 +15,7 @@ from desktop_ui import DesktopBridge, _find_ui_index
 from gui import find_asset
 from i18n import TRANSLATIONS, tr
 from sys_proxy import SystemProxyManager
+from updater import parse_version
 
 
 class TestArminVPN(unittest.TestCase):
@@ -50,7 +51,9 @@ class TestArminVPN(unittest.TestCase):
         self.assertIsNotNone(find_asset("armin_vpn.ico"))
 
     def test_version_and_stitch_ui_assets(self) -> None:
-        self.assertEqual(APP_VERSION, "3.0.0")
+        self.assertEqual(APP_VERSION, "3.0.1")
+        self.assertGreater(parse_version("v3.0.2"), parse_version("3.0.1"))
+        self.assertEqual(parse_version("v3.0.1"), (3, 0, 1))
         ui_index = _find_ui_index()
         self.assertTrue(ui_index.is_file())
         self.assertTrue((ui_index.parent / "styles.css").is_file())

@@ -19,6 +19,9 @@ let state = {
   down_bps: 0,
   up_bps: 0,
   uptime_sec: 0,
+  update_available: false,
+  latest_version: "3.0.1",
+  updating: false,
   logs: []
 };
 
@@ -183,6 +186,20 @@ function applyState(next) {
   document.getElementById("btnClearLogs").textContent = t("clear");
 
   document.getElementById("ipPill").textContent = state.ip;
+  const updBtn = document.getElementById("btnUpdate");
+  if (state.updating) {
+    updBtn.textContent = state.lang === "fa" ? "در حال دانلود..." : "Updating...";
+    updBtn.className = "pill pill-amber";
+    updBtn.disabled = true;
+  } else if (state.update_available) {
+    updBtn.textContent = state.lang === "fa" ? `نصب نسخه v${state.latest_version}` : `Update v${state.latest_version}`;
+    updBtn.className = "pill pill-green";
+    updBtn.disabled = false;
+  } else {
+    updBtn.textContent = state.lang === "fa" ? "بررسی آپدیت" : "Check Update";
+    updBtn.className = "pill";
+    updBtn.disabled = false;
+  }
   const subPill = document.getElementById("subPill");
   subPill.textContent = state.sub_text;
   subPill.className = "pill " + (state.sub_ok && !state.sub_expired ? "pill-green" : state.sub_expired ? "pill-red" : "pill-amber");
@@ -360,6 +377,10 @@ function newRandomAccount() { apiCall("new_random_account"); }
 function refreshServers() { apiCall("refresh_servers", document.getElementById("inEmail").value); }
 function clearLogs() { apiCall("clear_logs"); }
 function copyLogs() { apiCall("copy_logs"); }
+function handleUpdate() {
+  if (state.update_available) apiCall("install_update");
+  else apiCall("check_update");
+}
 
 function saveSettings() {
   apiCall(

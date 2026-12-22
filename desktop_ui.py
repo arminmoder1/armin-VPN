@@ -29,6 +29,7 @@ from proxy_core import (
 )
 from singbox_manager import SingBoxTUNManager, find_singbox_binary, is_admin
 from sys_proxy import SystemProxyManager
+from updater import check_github_update, download_and_install_update
 
 try:
     import webview  # type: ignore
@@ -107,6 +108,11 @@ class DesktopBridge:
         self._last_speed_ts = time.monotonic()
         self.down_bps = 0.0
         self.up_bps = 0.0
+        self.update_available = False
+        self.latest_version = APP_VERSION
+        self.update_url = ""
+        self.update_asset = ""
+        self.updating = False
         self._window: Any = None
         self._tray_icon: Any = None
         self._quitting = False
@@ -173,6 +179,9 @@ class DesktopBridge:
                 "down_bps": self.down_bps,
                 "up_bps": self.up_bps,
                 "uptime_sec": uptime,
+                "update_available": self.update_available,
+                "latest_version": self.latest_version,
+                "updating": self.updating,
                 "logs": list(self.logs),
             }
 
@@ -217,6 +226,7 @@ class DesktopBridge:
                         self.selected_endpoint = self.servers[0]["endpoint"]
                     self._persist()
                 self._add_log(f"OK {srv_msg}")
+        self.check_update()
 
     def _apply_sub(self, sub: dict[str, Any]) -> None:
         self.sub_ok = bool(sub.get("ok"))
@@ -529,6 +539,59 @@ class DesktopBridge:
         threading.Thread(target=worker, daemon=True).start()
         return self.get_state()
 
+    def check_update(self) -> dict[str, Any]:
+        def worker() -> None:
+            res = check_github_update(APP_VERSION)
+            with self._lock:
+                self.update_available = bool(res.get("update_available"))
+                self.latest_version = str(res.get("latest_version", APP_VERSION))
+                self.update_url = str(res.get("download_url", ""))
+                self.update_asset = str(res.get("asset_name", ""))
+            if res.get("ok"):
+                self._add_log(f"{'WARN' if self.update_available else 'INFO'} {res.get('message')}")
+
+        threading.Thread(target=worker, daemon=True).start()
+        return self.get_state()
+
+    def install_update(self) -> dict[str, Any]:
+        with self._lock:
+            if self.updating:
+                return self.get_state()
+            url = self.update_url
+            asset = self.update_asset
+            if not url:
+                self._add_log("INFO Checking GitHub for latest release...")
+                self.updating = True
+            else:
+                self.updating = True
+
+        def worker() -> None:
+            nonlocal url, asset
+            if not url:
+                res = check_github_update(APP_VERSION)
+                if not res.get("update_available"):
+                    self._add_log(f"INFO {res.get('message')}")
+                    with self._lock:
+                        self.updating = False
+                    return
+                url = str(res.get("download_url", ""))
+                asset = str(res.get("asset_name", ""))
+
+            self._add_log(f"INFO Downloading {asset}...")
+            ok, msg = download_and_install_update(url, asset)
+            self._add_log(f"{'OK' if ok else 'ERROR'} {msg}")
+            with self._lock:
+                self.updating = False
+            if ok and self._window is not None:
+                self.disconnect()
+                try:
+                    self._window.destroy()
+                except Exception:
+                    pass
+
+        threading.Thread(target=worker, daemon=True).start()
+        return self.get_state()
+
     def shutdown(self) -> None:
         self._quitting = True
         self.disconnect()
@@ -576,5 +639,10 @@ def launch_app() -> None:
 
     try:
         webview.start()
+    except Exception:
+        bridge.shutdown()
+        from gui import launch_app as launch_tk_app
+        launch_tk_app()
+        return
     finally:
         bridge.shutdown()

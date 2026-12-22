@@ -42,7 +42,7 @@ jobs:
       - name: Run compile, unit tests & sing-box config check
         shell: pwsh
         run: |
-          python -m py_compile app.py config.py desktop_ui.py gui.py i18n.py proxy_core.py singbox_manager.py sys_proxy.py win_proxy.py
+          python -m py_compile app.py config.py desktop_ui.py gui.py i18n.py proxy_core.py singbox_manager.py sys_proxy.py updater.py win_proxy.py
           python -m unittest discover -s tests -v
           python -c "import json, tempfile, subprocess, singbox_manager; cfg = singbox_manager.generate_singbox_config('newjersey.my-safe-net.com', 3128, 'a@b.c', 'p', ['192.241.136.183'], split_tunnel=True); f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False); json.dump(cfg, f); f.close(); r = subprocess.run(['./sing-box.exe', 'check', '-c', f.name], capture_output=True, text=True); exit(r.returncode)"
 
@@ -94,7 +94,7 @@ jobs:
 
       - name: Run compile & unit tests
         run: |
-          python -m py_compile app.py config.py desktop_ui.py gui.py i18n.py proxy_core.py singbox_manager.py sys_proxy.py win_proxy.py
+          python -m py_compile app.py config.py desktop_ui.py gui.py i18n.py proxy_core.py singbox_manager.py sys_proxy.py updater.py win_proxy.py
           python -m unittest discover -s tests -v
 
       - name: Download official sing-box (Linux x64)

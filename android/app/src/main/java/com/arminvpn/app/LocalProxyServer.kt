@@ -35,7 +35,11 @@ class LocalProxyServer(
     fun start(): Int {
         if (running) return serverSocket?.localPort ?: listenPort
         running = true
-        val srv = ServerSocket(listenPort, 64, InetAddress.getByName("127.0.0.1"))
+        val srv = try {
+            ServerSocket(listenPort, 64, InetAddress.getByName("127.0.0.1"))
+        } catch (_: Exception) {
+            ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
+        }
         serverSocket = srv
         onLog?.invoke("INFO local proxy listening on 127.0.0.1:${srv.localPort}")
         Thread {

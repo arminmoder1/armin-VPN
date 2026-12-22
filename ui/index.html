@@ -17,7 +17,7 @@
         <div>
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="brand-title">armin-vpn</span>
-            <span class="brand-ver mono">v3.0 • sing-box</span>
+            <span class="brand-ver mono">v3.0.1 • sing-box</span>
           </div>
           <div id="appSubtitle" class="brand-sub">فیلترشکن رایگان و متن‌باز (HTTPS / TUN)</div>
         </div>
@@ -26,6 +26,7 @@
       <div class="header-badges">
         <button id="ipPill" class="pill mono" onclick="refreshIp()">IP: ...</button>
         <span id="subPill" class="pill">اشتراک: ...</span>
+        <button id="btnUpdate" class="pill" onclick="handleUpdate()">آپدیت</button>
         <button id="langBtn" class="pill" onclick="toggleLang()">EN</button>
         <span id="statusPill" class="pill pill-red">● قطع است</span>
       </div>
@@ -157,8 +158,8 @@
 
           <div class="setting-row">
             <div>
-              <div id="lblSplitDesc">عبور مستقیم دامنه‌های ایران (Split Tunneling)</div>
-              <div id="descSplitSub" class="setting-desc">باز کردن سایت‌های *.ir و شبکه محلی بدون عبور از VPN</div>
+              <div id="lblSplit">عبور مستقیم دامنه‌های ایران (Split Tunneling)</div>
+              <div id="descSplit" class="setting-desc">باز کردن سایت‌های *.ir و شبکه محلی بدون عبور از VPN</div>
             </div>
             <span id="splitSwitch2" class="switch on" onclick="toggleSplitTunnel()"></span>
           </div>
