@@ -20,20 +20,20 @@ if %errorlevel% neq 0 (
 echo [2/4] Checking for sing-box.exe (for Full TUN mode)...
 set "ADD_SINGBOX="
 if exist "sing-box.exe" (
-    echo Found sing-box.exe - bundling into EXE.
+    echo Found sing-box.exe - bundling into build.
     set ADD_SINGBOX=--add-binary "sing-box.exe;."
 ) else (
-    echo [INFO] sing-box.exe not found. Run download_singbox.bat first if you want Full TUN bundled inside the EXE.
+    echo [INFO] sing-box.exe not found. Run download_singbox.bat first if you want Full TUN bundled.
 )
 
-echo [3/4] Building single-file Windows EXE...
-python -m PyInstaller --noconfirm --clean --onefile --windowed --name "armin-vpn" --icon "assets\armin_vpn.ico" --add-data "assets;assets" --add-data "ui;ui" %ADD_SINGBOX% app.py
+echo [3/4] Building portable and installer-ready Windows builds (--noupx + version info)...
+python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name "armin-vpn" --icon "assets\armin_vpn.ico" --version-file "installer\version_info.txt" --add-data "assets;assets" --add-data "ui;ui" %ADD_SINGBOX% app.py
+python -m PyInstaller --noconfirm --clean --onefile --windowed --noupx --name "armin-vpn-windows-x64" --icon "assets\armin_vpn.ico" --version-file "installer\version_info.txt" --add-data "assets;assets" --add-data "ui;ui" %ADD_SINGBOX% app.py
 if %errorlevel% neq 0 (
     echo [ERROR] PyInstaller build failed.
     pause
     exit /b 1
 )
 
-echo [4/4] Done! Executable created at:
-echo %cd%\dist\armin-vpn.exe
+echo [4/4] Done! Portable EXE at dist\armin-vpn-windows-x64.exe and folder at dist\armin-vpn\
 pause

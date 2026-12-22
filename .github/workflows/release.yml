@@ -46,8 +46,11 @@ jobs:
           python -m unittest discover -s tests -v
           python -c "import json, tempfile, subprocess, singbox_manager; cfg = singbox_manager.generate_singbox_config('newjersey.my-safe-net.com', 3128, 'a@b.c', 'p', ['192.241.136.183'], split_tunnel=True); f = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False); json.dump(cfg, f); f.close(); r = subprocess.run(['./sing-box.exe', 'check', '-c', f.name], capture_output=True, text=True); exit(r.returncode)"
 
-      - name: Build Windows portable EXE
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name "armin-vpn-windows-x64" --icon "assets\armin_vpn.ico" --add-data "assets;assets" --add-data "ui;ui" --add-binary "sing-box.exe;." app.py
+      - name: Build Windows portable & installer directory (--noupx + version info)
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onedir --windowed --noupx --name "armin-vpn" --icon "assets\armin_vpn.ico" --version-file "installer\version_info.txt" --add-data "assets;assets" --add-data "ui;ui" --add-binary "sing-box.exe;." app.py
+          pyinstaller --noconfirm --clean --onefile --windowed --noupx --name "armin-vpn-windows-x64" --icon "assets\armin_vpn.ico" --version-file "installer\version_info.txt" --add-data "assets;assets" --add-data "ui;ui" --add-binary "sing-box.exe;." app.py
 
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
@@ -156,6 +159,12 @@ jobs:
         with:
           path: artifacts
 
+      - name: Generate SHA256 checksums
+        run: |
+          cd artifacts
+          find . -type f \( -name "*.exe" -o -name "*.tar.gz" -o -name "*.apk" \) -exec sha256sum {} + > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -164,4 +173,5 @@ jobs:
             artifacts/armin-vpn-windows-x64/armin-vpn-windows-x64-setup.exe
             artifacts/armin-vpn-linux-x64/armin-vpn-linux-x64.tar.gz
             artifacts/armin-vpn-android/armin-vpn-android.apk
+            artifacts/SHA256SUMS.txt
           generate_release_notes: true
