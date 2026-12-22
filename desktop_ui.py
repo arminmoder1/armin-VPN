@@ -92,11 +92,17 @@ class DesktopBridge:
         self.connected = False
         self.connecting = False
         self.pinging = False
+        self.checking_account = False
+        self.creating_account = False
+        self.refreshing_servers = False
         self.connect_started_at: float | None = None
         self.ip_text = "IP: ..."
         self.sub_text = "..."
         self.sub_ok = False
         self.sub_expired = False
+        self._last_sub: dict[str, Any] = {}
+        self._toast_seq = 0
+        self.toast: dict[str, Any] | None = None
         self.logs: list[str] = []
 
         self.proxy_server: LocalHTTPSProxyServer | None = None
@@ -120,6 +126,11 @@ class DesktopBridge:
         self._add_log(f"INFO {APP_NAME} v{APP_VERSION} initialized")
         if start_background:
             threading.Thread(target=self._startup_checks, daemon=True).start()
+
+    def _notify(self, text: str, kind: str = "info") -> None:
+        with self._lock:
+            self._toast_seq += 1
+            self.toast = {"id": self._toast_seq, "text": text, "kind": kind}
 
     def _add_log(self, msg: str) -> None:
         stamp = time.strftime("%H:%M:%S")
@@ -161,6 +172,9 @@ class DesktopBridge:
                 "connected": self.connected,
                 "connecting": self.connecting,
                 "pinging": self.pinging,
+                "checking_account": self.checking_account,
+                "creating_account": self.creating_account,
+                "refreshing_servers": self.refreshing_servers,
                 "mode": self.mode,
                 "kill_switch": self.kill_switch,
                 "split_tunnel": self.split_tunnel,
@@ -182,6 +196,7 @@ class DesktopBridge:
                 "update_available": self.update_available,
                 "latest_version": self.latest_version,
                 "updating": self.updating,
+                "toast": self.toast,
                 "logs": list(self.logs),
             }
 
@@ -229,6 +244,7 @@ class DesktopBridge:
         self.check_update()
 
     def _apply_sub(self, sub: dict[str, Any]) -> None:
+        self._last_sub = dict(sub)
         self.sub_ok = bool(sub.get("ok"))
         self.sub_expired = bool(sub.get("expired"))
         v, tot = sub.get("valid_days"), sub.get("total_days")
@@ -244,6 +260,8 @@ class DesktopBridge:
     def toggle_language(self) -> dict[str, Any]:
         with self._lock:
             self.lang = "en" if self.lang == "fa" else "fa"
+            if self._last_sub:
+                self._apply_sub(self._last_sub)
             self._persist()
         return self.get_state()
 
@@ -288,9 +306,12 @@ class DesktopBridge:
             srv = next((s for s in self.servers if s.get("endpoint") == self.selected_endpoint), None)
             if not srv:
                 self._add_log("ERROR No server selected.")
+                self._notify("Select a server first" if self.lang == "en" else "ابتدا یک سرور انتخاب کنید", "err")
                 return self.get_state()
             if self.mode == "tun" and not is_admin():
-                self._add_log("ERROR Full TUN requires Administrator / root privileges.")
+                msg = "Full TUN requires Administrator / root." if self.lang == "en" else "حالت Full TUN نیاز به دسترسی Administrator دارد"
+                self._add_log(f"ERROR {msg}")
+                self._notify(msg, "err")
                 return self.get_state()
             self.connecting = True
 
@@ -307,6 +328,7 @@ class DesktopBridge:
             self._persist()
         if not ok:
             self._add_log(f"ERROR {note}")
+            self._notify(note, "err")
             with self._lock:
                 self.connecting = False
             return
@@ -314,6 +336,7 @@ class DesktopBridge:
         probe_ok, insecure_tls, probe_msg = probe_upstream_proxy(srv["host"], int(srv["port"]), active_email, active_pw, timeout=8.0)
         if not probe_ok:
             self._add_log(f"ERROR {probe_msg}")
+            self._notify(probe_msg, "err")
             with self._lock:
                 self.connecting = False
             return
@@ -485,56 +508,86 @@ class DesktopBridge:
 
     def check_account(self, email: str, password: str) -> dict[str, Any]:
         with self._lock:
+            if self.checking_account:
+                return self.get_state()
+            self.checking_account = True
             self.email = email.strip()
             self.password = password
 
         def worker() -> None:
-            ok, new_email, new_pw, sub, note = ensure_active_account(self.email, self.password, auto_provision=self.auto_renew)
-            with self._lock:
-                if new_email:
-                    self.email = new_email
-                    self.password = new_pw
-                self._apply_sub(sub)
-                self._persist()
-            self._add_log(f"{'OK' if ok else 'WARN'} {note}")
+            try:
+                ok, new_email, new_pw, sub, note = ensure_active_account(self.email, self.password, auto_provision=self.auto_renew)
+                with self._lock:
+                    if new_email:
+                        self.email = new_email
+                        self.password = new_pw
+                    self._apply_sub(sub)
+                    self._persist()
+                self._add_log(f"{'OK' if ok else 'WARN'} {note}")
+                self._notify(note, "ok" if ok else "err")
+            finally:
+                with self._lock:
+                    self.checking_account = False
 
         threading.Thread(target=worker, daemon=True).start()
         return self.get_state()
 
     def new_random_account(self) -> dict[str, Any]:
+        with self._lock:
+            if self.creating_account:
+                return self.get_state()
+            self.creating_account = True
+
         def worker() -> None:
-            ok, new_email, new_pw, msg = provision_random_account()
-            if ok:
-                sub = check_subscription(new_email, new_pw)
+            try:
+                ok, new_email, new_pw, msg = provision_random_account()
+                if ok:
+                    sub = check_subscription(new_email, new_pw)
+                    with self._lock:
+                        self.email = new_email
+                        self.password = new_pw
+                        self._apply_sub(sub)
+                        self._persist()
+                    self._add_log(f"OK {msg}")
+                    self._notify(msg, "ok")
+                    if sub.get("ok") and not sub.get("expired"):
+                        ok_srv, new_servers, srv_msg = refresh_server_list(new_email)
+                        if ok_srv and new_servers:
+                            with self._lock:
+                                self.servers = new_servers
+                                self._persist()
+                            self._add_log(f"OK {srv_msg}")
+                else:
+                    self._add_log(f"ERROR {msg}")
+                    self._notify(msg, "err")
+            finally:
                 with self._lock:
-                    self.email = new_email
-                    self.password = new_pw
-                    self._apply_sub(sub)
-                    self._persist()
-                self._add_log(f"OK {msg}")
-                if sub.get("ok") and not sub.get("expired"):
-                    ok_srv, new_servers, srv_msg = refresh_server_list(new_email)
-                    if ok_srv and new_servers:
-                        with self._lock:
-                            self.servers = new_servers
-                            self._persist()
-                        self._add_log(f"OK {srv_msg}")
-            else:
-                self._add_log(f"ERROR {msg}")
+                    self.creating_account = False
 
         threading.Thread(target=worker, daemon=True).start()
         return self.get_state()
 
     def refresh_servers(self, email: str) -> dict[str, Any]:
+        with self._lock:
+            if self.refreshing_servers:
+                return self.get_state()
+            self.refreshing_servers = True
+
         def worker() -> None:
-            ok, new_servers, msg = refresh_server_list(email or self.email)
-            if ok and new_servers:
+            try:
+                ok, new_servers, msg = refresh_server_list(email or self.email)
+                if ok and new_servers:
+                    with self._lock:
+                        self.servers = new_servers
+                        self._persist()
+                    self._add_log(f"OK {msg}")
+                    self._notify(msg, "ok")
+                else:
+                    self._add_log(f"WARN {msg}")
+                    self._notify(msg, "err")
+            finally:
                 with self._lock:
-                    self.servers = new_servers
-                    self._persist()
-                self._add_log(f"OK {msg}")
-            else:
-                self._add_log(f"WARN {msg}")
+                    self.refreshing_servers = False
 
         threading.Thread(target=worker, daemon=True).start()
         return self.get_state()

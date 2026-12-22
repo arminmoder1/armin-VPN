@@ -51,7 +51,7 @@ class TestArminVPN(unittest.TestCase):
         self.assertIsNotNone(find_asset("armin_vpn.ico"))
 
     def test_version_and_stitch_ui_assets(self) -> None:
-        self.assertEqual(APP_VERSION, "3.0.1")
+        self.assertEqual(APP_VERSION, "3.0.2")
         self.assertGreater(parse_version("v3.0.2"), parse_version("3.0.1"))
         self.assertEqual(parse_version("v3.0.1"), (3, 0, 1))
         ui_index = _find_ui_index()

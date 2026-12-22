@@ -22,6 +22,7 @@ class ArminVpnService : VpnService() {
         const val EXTRA_PASSWORD = "password"
         const val EXTRA_LABEL = "label"
         const val EXTRA_SPLIT = "split"
+        const val EXTRA_LOCAL_PORT = "local_port"
         const val CHANNEL_ID = "armin_vpn_channel"
         const val NOTIF_ID = 1001
 
@@ -62,6 +63,7 @@ class ArminVpnService : VpnService() {
         val password = intent?.getStringExtra(EXTRA_PASSWORD).orEmpty()
         val label = intent?.getStringExtra(EXTRA_LABEL) ?: host
         val split = intent?.getBooleanExtra(EXTRA_SPLIT, true) ?: true
+        val localPort = intent?.getIntExtra(EXTRA_LOCAL_PORT, 8080) ?: 8080
 
         if (host.isBlank() || email.isBlank() || password.isBlank()) {
             stopVpn()
@@ -73,7 +75,7 @@ class ArminVpnService : VpnService() {
 
         try {
             activeProxyServer?.stop()
-            val srv = LocalProxyServer(8080, host, port, email, password, splitTunnel = split) { msg ->
+            val srv = LocalProxyServer(localPort, host, port, email, password, splitTunnel = split) { msg ->
                 addLog(msg)
             }
             val boundPort = srv.start()
@@ -128,6 +130,12 @@ class ArminVpnService : VpnService() {
         statusListener?.invoke(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    override fun onRevoke() {
+        addLog("WARN VPN permission revoked by system")
+        stopVpn()
+        super.onRevoke()
     }
 
     override fun onDestroy() {

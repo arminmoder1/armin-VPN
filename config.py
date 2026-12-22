@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 APP_NAME = "armin-vpn"
-APP_VERSION = "3.0.1"
+APP_VERSION = "3.0.2"
 API_URL = "https://my-safe-net.com/misc/proxylistpro/action"
 
 DEFAULT_EMAIL = ""

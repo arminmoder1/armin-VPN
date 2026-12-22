@@ -2,6 +2,10 @@ let state = {
   lang: "fa",
   connected: false,
   connecting: false,
+  pinging: false,
+  checking_account: false,
+  creating_account: false,
+  refreshing_servers: false,
   mode: "proxy",
   kill_switch: false,
   split_tunnel: true,
@@ -20,10 +24,16 @@ let state = {
   up_bps: 0,
   uptime_sec: 0,
   update_available: false,
-  latest_version: "3.0.1",
+  latest_version: "3.0.2",
   updating: false,
+  toast: null,
   logs: []
 };
+
+let lastServersDigest = "";
+let lastLogsDigest = "";
+let lastToastId = 0;
+let toastTimer = null;
 
 const TEXT = {
   fa: {
@@ -178,9 +188,10 @@ function applyState(next) {
   document.getElementById("lblSplit").textContent = t("lblSplit");
   document.getElementById("descSplit").textContent = t("descSplit");
   document.getElementById("btnSave").textContent = t("save");
-  document.getElementById("btnCheckAcct").textContent = t("checkAcct");
-  document.getElementById("btnNewAcct").textContent = t("newAcct");
-  document.getElementById("btnRefreshSrv").textContent = t("refreshSrv");
+  setLoadingBtn("btnCheckAcct", state.checking_account, t("checkAcct"), state.lang === "fa" ? "در حال بررسی..." : "Checking...");
+  setLoadingBtn("btnNewAcct", state.creating_account, t("newAcct"), state.lang === "fa" ? "در حال ساخت..." : "Creating...");
+  setLoadingBtn("btnRefreshSrv", state.refreshing_servers, t("refreshSrv"), state.lang === "fa" ? "در حال دریافت..." : "Refreshing...");
+  setLoadingBtn("btnPingAll", state.pinging, t("pingAll"), t("pinging"));
   document.getElementById("logsCardTitle").textContent = t("logsTitle");
   document.getElementById("btnCopyLogs").textContent = t("copy");
   document.getElementById("btnClearLogs").textContent = t("clear");
@@ -188,7 +199,7 @@ function applyState(next) {
   document.getElementById("ipPill").textContent = state.ip;
   const updBtn = document.getElementById("btnUpdate");
   if (state.updating) {
-    updBtn.textContent = state.lang === "fa" ? "در حال دانلود..." : "Updating...";
+    updBtn.innerHTML = `<span class="spinner"></span> ${state.lang === "fa" ? "در حال دانلود..." : "Updating..."}`;
     updBtn.className = "pill pill-amber";
     updBtn.disabled = true;
   } else if (state.update_available) {
@@ -212,6 +223,7 @@ function applyState(next) {
   if (state.connecting) {
     statusPill.textContent = t("connecting");
     statusPill.className = "pill pill-amber";
+    btnConn.innerHTML = `<span class="spinner"></span> ${t("connecting").replace("● ", "")}`;
     btnConn.disabled = true;
   } else if (state.connected) {
     statusPill.textContent = state.mode === "tun" ? t("connectedTun") : t("connectedProxy");
@@ -265,8 +277,55 @@ function applyState(next) {
   if (prevCount !== state.servers.length || document.getElementById("countrySelect").options.length <= 1) {
     populateCountries();
   }
-  renderServers();
-  renderLogs();
+
+  if (state.toast && state.toast.id && state.toast.id !== lastToastId) {
+    lastToastId = state.toast.id;
+    showToast(state.toast.text, state.toast.kind || "info");
+  }
+
+  const sDigest = JSON.stringify([
+    state.lang,
+    state.connected,
+    state.mode,
+    state.selected_endpoint,
+    state.sort_by_ping,
+    document.getElementById("searchInput").value,
+    document.getElementById("countrySelect").value,
+    state.servers.map((s) => `${s.endpoint}:${s.latency_ms}`)
+  ]);
+  if (sDigest !== lastServersDigest) {
+    lastServersDigest = sDigest;
+    renderServers();
+  }
+
+  const logsArr = state.logs || [];
+  const lDigest = `${logsArr.length}:${logsArr[logsArr.length - 1] || ""}`;
+  if (lDigest !== lastLogsDigest) {
+    lastLogsDigest = lDigest;
+    renderLogs();
+  }
+}
+
+function setLoadingBtn(id, isLoading, normalText, loadingText) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.disabled = !!isLoading;
+  if (isLoading) {
+    el.innerHTML = `<span class="spinner"></span> ${loadingText}`;
+  } else {
+    el.textContent = normalText;
+  }
+}
+
+function showToast(text, kind = "info") {
+  const el = document.getElementById("toast");
+  if (!el || !text) return;
+  el.textContent = text;
+  el.className = `toast show ${kind}`;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.className = "toast";
+  }, 3200);
 }
 
 function populateCountries() {
@@ -310,8 +369,8 @@ function renderServers() {
       }
       const proto = state.mode === "tun" && isAct ? `<span class="proto-badge tun mono">Full TUN</span>` : `<span class="proto-badge mono">TLS 1.3</span>`;
       const btn = isAct
-        ? `<button class="btn btn-sm" style="background:var(--green-bg);color:var(--green);border-color:rgba(74,222,128,.4);" onclick="toggleConnect()">${t("rowConnected")}</button>`
-        : `<button class="btn btn-sm" onclick="connectServer('${s.endpoint}')">${t("rowConnect")}</button>`;
+        ? `<button class="btn btn-sm" style="background:var(--green-bg);color:var(--green);border-color:rgba(74,222,128,.4);" onclick="event.stopPropagation();toggleConnect()">${t("rowConnected")}</button>`
+        : `<button class="btn btn-sm" onclick="event.stopPropagation();connectServer('${s.endpoint}')">${t("rowConnect")}</button>`;
       return `<tr class="${isSel ? "selected" : ""}" onclick="selectServer('${s.endpoint}')">
         <td>${s.flag} ${s.label}</td>
         <td class="mono" style="color:var(--text-muted)">${s.endpoint}</td>
