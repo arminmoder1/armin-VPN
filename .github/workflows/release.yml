@@ -1,0 +1,158 @@
+name: Build & Release armin-vpn
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip pyinstaller pystray pillow
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Download official sing-box.exe (Windows x64)
+        shell: pwsh
+        run: |
+          $version = "1.10.7"
+          $zipName = "sing-box-$version-windows-amd64.zip"
+          $url = "https://github.com/SagerNet/sing-box/releases/download/v$version/$zipName"
+          Invoke-WebRequest -Uri $url -OutFile $zipName -UseBasicParsing
+          Expand-Archive -Path $zipName -DestinationPath "singbox_tmp" -Force
+          Copy-Item "singbox_tmp/sing-box-$version-windows-amd64/sing-box.exe" "sing-box.exe" -Force
+          Remove-Item -Recurse -Force "singbox_tmp", $zipName
+          ./sing-box.exe version
+
+      - name: Build Windows portable EXE
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name "armin-vpn-windows-x64" --icon "assets\armin_vpn.ico" --add-data "assets;assets" --add-binary "sing-box.exe;." app.py
+
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $defaultPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultPath) { $iscc = $defaultPath }
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "installer\armin-vpn.iss"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: armin-vpn-windows-x64
+          path: |
+            dist/armin-vpn-windows-x64.exe
+            dist/armin-vpn-windows-x64-setup.exe
+          if-no-files-found: error
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system Tk & build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-tk
+          python -m pip install --upgrade pip pyinstaller pystray pillow
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Download official sing-box (Linux x64)
+        run: bash ./download_singbox.sh && ./sing-box version
+
+      - name: Build Linux binary
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name "armin-vpn" --add-data "assets:assets" --add-binary "sing-box:." app.py
+          mkdir -p dist/pkg
+          cp dist/armin-vpn dist/pkg/armin-vpn
+          cp assets/armin_vpn.png dist/pkg/armin_vpn.png
+          tar -czf dist/armin-vpn-linux-x64.tar.gz -C dist/pkg armin-vpn armin_vpn.png
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: armin-vpn-linux-x64
+          path: dist/armin-vpn-linux-x64.tar.gz
+          if-no-files-found: error
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build Android APK (Debug/Release unsigned)
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+
+      - name: Prepare Android APK artifact
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk armin-vpn-android.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: armin-vpn-android
+          path: armin-vpn-android.apk
+          if-no-files-found: error
+
+  release:
+    needs: [build-windows, build-linux, build-android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/armin-vpn-windows-x64/armin-vpn-windows-x64.exe
+            artifacts/armin-vpn-windows-x64/armin-vpn-windows-x64-setup.exe
+            artifacts/armin-vpn-linux-x64/armin-vpn-linux-x64.tar.gz
+            artifacts/armin-vpn-android/armin-vpn-android.apk
+          generate_release_notes: true

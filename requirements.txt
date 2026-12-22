@@ -1,0 +1,6 @@
+# Core runtime uses Python standard library only.
+# Optional System Tray support:
+pystray>=0.19.5
+Pillow>=10.0.0
+# Optional standalone build dependency:
+pyinstaller>=6.0
