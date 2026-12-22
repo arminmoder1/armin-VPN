@@ -79,6 +79,8 @@ def generate_singbox_config(
     log_level: str = "warn",
     tun_address: str = "172.19.0.1/30",
     insecure_tls: bool = False,
+    split_tunnel: bool = True,
+    kill_switch: bool = False,
 ) -> dict[str, Any]:
     """Generate a valid sing-box JSON configuration (1.10.x schema) for HTTPS proxy TUN."""
     host = upstream_host.strip()
@@ -92,6 +94,8 @@ def generate_singbox_config(
     ]
     if bypass_cidrs:
         route_rules.append({"ip_cidr": bypass_cidrs, "outbound": "direct"})
+    if split_tunnel:
+        route_rules.append({"domain_suffix": [".ir"], "outbound": "direct"})
     route_rules.extend(
         [
             {"ip_is_private": True, "outbound": "direct"},
@@ -99,6 +103,10 @@ def generate_singbox_config(
             {"network": "udp", "outbound": "block"},
         ]
     )
+
+    dns_rules: list[dict[str, Any]] = [{"domain": [host], "server": "direct-dns"}]
+    if split_tunnel:
+        dns_rules.append({"domain_suffix": [".ir"], "server": "direct-dns"})
 
     server_addr = resolved_ips[0] if resolved_ips else host
 
@@ -133,9 +141,7 @@ def generate_singbox_config(
                     "detour": "direct",
                 },
             ],
-            "rules": [
-                {"domain": [host], "server": "direct-dns"},
-            ],
+            "rules": dns_rules,
             "final": "remote-dns",
             "strategy": "ipv4_only",
         },
@@ -210,6 +216,8 @@ class SingBoxTUNManager:
         email: str,
         password: str,
         insecure_tls: bool = False,
+        split_tunnel: bool = True,
+        kill_switch: bool = False,
     ) -> tuple[bool, str]:
         """Write temporary config and start sing-box TUN process."""
         with self._lock:
@@ -243,6 +251,8 @@ class SingBoxTUNManager:
                 password=password,
                 resolved_ips=resolved_ips,
                 insecure_tls=insecure_tls,
+                split_tunnel=split_tunnel,
+                kill_switch=kill_switch,
             )
 
             tmp_fd, tmp_name = tempfile.mkstemp(prefix="singbox_tun_", suffix=".json")

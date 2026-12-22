@@ -2,7 +2,7 @@
 set -euo pipefail
 
 echo "[1/4] Installing build dependencies..."
-python3 -m pip install --upgrade pip pyinstaller pystray pillow
+python3 -m pip install --upgrade pip pyinstaller pywebview pystray pillow
 
 if [ ! -f "./sing-box" ]; then
   echo "[2/4] Downloading sing-box for Linux..."
@@ -15,6 +15,7 @@ echo "[3/4] Building armin-vpn Linux binary..."
 python3 -m PyInstaller --noconfirm --clean --onefile --windowed \
   --name "armin-vpn" \
   --add-data "assets:assets" \
+  --add-data "ui:ui" \
   --add-binary "sing-box:." \
   app.py
 

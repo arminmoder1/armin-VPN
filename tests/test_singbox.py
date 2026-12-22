@@ -114,6 +114,32 @@ class TestSingBoxConfig(unittest.TestCase):
         proxy = {o["tag"]: o for o in cfg["outbounds"]}["proxy"]
         self.assertTrue(proxy["tls"]["insecure"])
 
+    def test_generated_config_split_tunnel_ir(self) -> None:
+        cfg_split = generate_singbox_config(
+            upstream_host="frankfurt.protect-my-ip.com",
+            upstream_port=3128,
+            email="u@example.com",
+            password="pw",
+            resolved_ips=["108.61.210.36"],
+            split_tunnel=True,
+        )
+        self.assertTrue(
+            any(r.get("domain_suffix") == [".ir"] and r.get("outbound") == "direct" for r in cfg_split["route"]["rules"])
+        )
+        self.assertTrue(
+            any(r.get("domain_suffix") == [".ir"] and r.get("server") == "direct-dns" for r in cfg_split["dns"]["rules"])
+        )
+
+        cfg_no_split = generate_singbox_config(
+            upstream_host="frankfurt.protect-my-ip.com",
+            upstream_port=3128,
+            email="u@example.com",
+            password="pw",
+            resolved_ips=["108.61.210.36"],
+            split_tunnel=False,
+        )
+        self.assertFalse(any(r.get("domain_suffix") == [".ir"] for r in cfg_no_split["route"]["rules"]))
+
     def test_is_admin_returns_bool(self) -> None:
         self.assertIsInstance(is_admin(), bool)
 

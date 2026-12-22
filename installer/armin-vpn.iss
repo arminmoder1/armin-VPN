@@ -1,6 +1,6 @@
 ; Inno Setup Script for armin-vpn (Windows x64)
 #define MyAppName "armin-vpn"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "3.0.0"
 #define MyAppPublisher "Armin"
 #define MyAppExeName "armin-vpn.exe"
 

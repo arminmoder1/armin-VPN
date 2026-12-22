@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>armin-vpn v3.0.0</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="header-bar">
+      <div class="brand-wrap">
+        <div class="brand-icon" style="padding:0;overflow:hidden;">
+          <img src="icon.png" alt="armin-vpn" style="width:100%;height:100%;object-fit:cover;" />
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="brand-title">armin-vpn</span>
+            <span class="brand-ver mono">v3.0 • sing-box</span>
+          </div>
+          <div id="appSubtitle" class="brand-sub">فیلترشکن رایگان و متن‌باز (HTTPS / TUN)</div>
+        </div>
+      </div>
+
+      <div class="header-badges">
+        <button id="ipPill" class="pill mono" onclick="refreshIp()">IP: ...</button>
+        <span id="subPill" class="pill">اشتراک: ...</span>
+        <button id="langBtn" class="pill" onclick="toggleLang()">EN</button>
+        <span id="statusPill" class="pill pill-red">● قطع است</span>
+      </div>
+    </header>
+
+    <!-- Hero Connection Card -->
+    <section class="hero-card">
+      <div class="hero-info">
+        <div id="heroTitle" class="hero-server">یک سرور از لیست انتخاب کنید</div>
+        <div id="heroEndpoint" class="hero-endpoint mono">Local 127.0.0.1:8080</div>
+        <div class="hero-stats mono">
+          <span class="stat-item">↓ <span id="statDown" class="stat-val">0 KB/s</span></span>
+          <span class="stat-item">↑ <span id="statUp" class="stat-val">0 KB/s</span></span>
+          <span class="stat-item">⏱ <span id="statTimer" class="stat-val">00:00:00</span></span>
+          <span class="stat-item">⚡ <span id="statPing" class="stat-val stat-green">—</span></span>
+        </div>
+      </div>
+
+      <div class="hero-actions">
+        <button id="btnFastest" class="btn btn-teal" onclick="selectFastest()">⚡ سریع‌ترین</button>
+        <button id="btnCopy" class="btn mono" onclick="copyProxy()">127.0.0.1:8080</button>
+        <button id="btnConnect" class="btn btn-teal" style="padding:9px 22px;" onclick="toggleConnect()">اتصال</button>
+      </div>
+    </section>
+
+    <!-- Tunnel Mode & Toggles Bar -->
+    <section class="mode-bar">
+      <div class="mode-group">
+        <span id="modeLabel" style="color:var(--text-muted);font-size:12px;">حالت اتصال:</span>
+        <button id="modeTun" class="mode-chip" onclick="setMode('tun')">Full TUN (همه برنامه‌ها)</button>
+        <button id="modeProxy" class="mode-chip active" onclick="setMode('proxy')">پروکسی سیستم (سریع / بدون ادمین)</button>
+      </div>
+
+      <div class="toggles-group">
+        <div class="toggle-wrap" onclick="toggleKillSwitch()">
+          <span id="ksSwitch" class="switch"></span>
+          <span>Kill Switch</span>
+        </div>
+        <div class="toggle-wrap" onclick="toggleSplitTunnel()">
+          <span id="stSwitch" class="switch on"></span>
+          <span>Split Tunneling</span>
+        </div>
+        <span id="singboxHint" class="pill pill-amber mono" style="font-size:11px;">sing-box</span>
+      </div>
+    </section>
+
+    <!-- Tabs -->
+    <nav class="tabs-nav">
+      <button id="tabServersBtn" class="tab-btn active" onclick="switchTab('servers')">سرورها (40)</button>
+      <button id="tabSettingsBtn" class="tab-btn" onclick="switchTab('settings')">اکانت و تنظیمات</button>
+    </nav>
+
+    <!-- Tab: Servers -->
+    <section id="tabServers" class="tab-panel active">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <input id="searchInput" class="input" style="width:240px;" placeholder="جستجوی کشور، شهر یا آدرس..." oninput="renderServers()" />
+          <select id="countrySelect" class="input" onchange="renderServers()">
+            <option value="ALL">همه کشورها</option>
+          </select>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button id="btnSortPing" class="btn" onclick="sortByPing()">مرتب‌سازی پینگ</button>
+          <button id="btnPingAll" class="btn btn-teal" onclick="pingAll()">تست پینگ همه</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th id="thCountry">کشور و شهر</th>
+                <th id="thHost">آدرس سرور</th>
+                <th id="thProto">پروتکل</th>
+                <th id="thPing">پینگ (TLS)</th>
+                <th id="thAction">عملیات</th>
+              </tr>
+            </thead>
+            <tbody id="serversBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: Account, Settings & Live Logs -->
+    <section id="tabSettings" class="tab-panel">
+      <div class="grid-2">
+        <!-- Left: Account & Settings -->
+        <div class="card">
+          <div class="card-head">
+            <span id="acctCardTitle" class="card-title">اطلاعات اکانت و پورت محلی</span>
+            <span id="acctBadge" class="pill pill-green" style="font-size:11px;">فعال</span>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label id="lblEmail">ایمیل</label>
+              <input id="inEmail" class="input mono" />
+            </div>
+            <div class="field">
+              <label id="lblPassword">رمز عبور</label>
+              <div class="pw-row">
+                <input id="inPassword" type="password" class="input mono" />
+                <button id="btnShowPw" class="btn btn-sm" onclick="togglePassword()">نمایش</button>
+              </div>
+            </div>
+            <div class="field">
+              <label id="lblPort">پورت محلی</label>
+              <input id="inPort" class="input mono" value="8080" />
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div id="lblSysProxy">تنظیم خودکار پروکسی سیستم (ویندوز / لینوکس)</div>
+              <div id="descSysProxy" class="setting-desc">تنظیم خودکار آدرس 127.0.0.1:8080 هنگام اتصال در حالت پروکسی</div>
+            </div>
+            <span id="sysProxySwitch" class="switch on" onclick="toggleBool('system_proxy', 'sysProxySwitch')"></span>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div id="lblAutoRenew">ساخت خودکار اکانت تصادفی در صورت نبود یا انقضا</div>
+              <div id="descAutoRenew" class="setting-desc">تمدید خودکار اشتراک ۳ روزه پیش از قطع شدن تونل</div>
+            </div>
+            <span id="autoRenewSwitch" class="switch on" onclick="toggleBool('auto_renew', 'autoRenewSwitch')"></span>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div id="lblSplitDesc">عبور مستقیم دامنه‌های ایران (Split Tunneling)</div>
+              <div id="descSplitSub" class="setting-desc">باز کردن سایت‌های *.ir و شبکه محلی بدون عبور از VPN</div>
+            </div>
+            <span id="splitSwitch2" class="switch on" onclick="toggleSplitTunnel()"></span>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+            <button id="btnSave" class="btn btn-teal" onclick="saveSettings()">ذخیره تنظیمات</button>
+            <button id="btnCheckAcct" class="btn" onclick="checkAccount()">بررسی اکانت</button>
+            <button id="btnNewAcct" class="btn" onclick="newRandomAccount()">اکانت تصادفی جدید</button>
+            <button id="btnRefreshSrv" class="btn" onclick="refreshServers()">بروزرسانی سرورها</button>
+          </div>
+        </div>
+
+        <!-- Right: Live Core Logs -->
+        <div class="card">
+          <div class="card-head">
+            <span id="logsCardTitle" class="card-title">لاگ زنده هسته (sing-box)</span>
+            <div style="display:flex;gap:6px;">
+              <button id="btnCopyLogs" class="btn btn-sm" onclick="copyLogs()">کپی</button>
+              <button id="btnClearLogs" class="btn btn-sm" onclick="clearLogs()">پاک کردن</button>
+            </div>
+          </div>
+          <div id="logBox" class="log-box"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

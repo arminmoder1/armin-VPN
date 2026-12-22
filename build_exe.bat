@@ -10,7 +10,7 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-python -m pip install --upgrade pip pyinstaller pystray pillow
+python -m pip install --upgrade pip pyinstaller pywebview pystray pillow
 if %errorlevel% neq 0 (
     echo [ERROR] Failed to install dependencies.
     pause
@@ -27,7 +27,7 @@ if exist "sing-box.exe" (
 )
 
 echo [3/4] Building single-file Windows EXE...
-python -m PyInstaller --noconfirm --clean --onefile --windowed --name "armin-vpn" --icon "assets\armin_vpn.ico" --add-data "assets;assets" %ADD_SINGBOX% app.py
+python -m PyInstaller --noconfirm --clean --onefile --windowed --name "armin-vpn" --icon "assets\armin_vpn.ico" --add-data "assets;assets" --add-data "ui;ui" %ADD_SINGBOX% app.py
 if %errorlevel% neq 0 (
     echo [ERROR] PyInstaller build failed.
     pause

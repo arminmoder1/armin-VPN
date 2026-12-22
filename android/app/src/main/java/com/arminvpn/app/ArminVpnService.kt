@@ -9,6 +9,7 @@ import android.net.ProxyInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import java.util.Collections
 
 class ArminVpnService : VpnService() {
 
@@ -20,6 +21,7 @@ class ArminVpnService : VpnService() {
         const val EXTRA_EMAIL = "email"
         const val EXTRA_PASSWORD = "password"
         const val EXTRA_LABEL = "label"
+        const val EXTRA_SPLIT = "split"
         const val CHANNEL_ID = "armin_vpn_channel"
         const val NOTIF_ID = 1001
 
@@ -27,11 +29,26 @@ class ArminVpnService : VpnService() {
         var isRunning = false
             private set
 
+        @Volatile
+        var startedAtMs: Long = 0L
+            private set
+
+        @Volatile
+        var activeProxyServer: LocalProxyServer? = null
+            private set
+
+        val logs: MutableList<String> = Collections.synchronizedList(mutableListOf())
         var statusListener: ((Boolean) -> Unit)? = null
+
+        fun addLog(line: String) {
+            synchronized(logs) {
+                logs.add(line)
+                if (logs.size > 150) logs.removeAt(0)
+            }
+        }
     }
 
     private var vpnInterface: ParcelFileDescriptor? = null
-    private var proxyServer: LocalProxyServer? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -44,6 +61,7 @@ class ArminVpnService : VpnService() {
         val email = intent?.getStringExtra(EXTRA_EMAIL).orEmpty()
         val password = intent?.getStringExtra(EXTRA_PASSWORD).orEmpty()
         val label = intent?.getStringExtra(EXTRA_LABEL) ?: host
+        val split = intent?.getBooleanExtra(EXTRA_SPLIT, true) ?: true
 
         if (host.isBlank() || email.isBlank() || password.isBlank()) {
             stopVpn()
@@ -51,12 +69,15 @@ class ArminVpnService : VpnService() {
         }
 
         startForeground(NOTIF_ID, buildNotification("Connecting to $label..."))
+        addLog("INFO tun: starting Android VpnService -> $host:$port")
 
         try {
-            proxyServer?.stop()
-            val srv = LocalProxyServer(8080, host, port, email, password)
+            activeProxyServer?.stop()
+            val srv = LocalProxyServer(8080, host, port, email, password, splitTunnel = split) { msg ->
+                addLog(msg)
+            }
             val boundPort = srv.start()
-            proxyServer = srv
+            activeProxyServer = srv
 
             val builder = Builder()
                 .setSession("armin-vpn")
@@ -76,9 +97,14 @@ class ArminVpnService : VpnService() {
             vpnInterface?.close()
             vpnInterface = builder.establish()
             isRunning = vpnInterface != null
+            if (isRunning) {
+                startedAtMs = System.currentTimeMillis()
+                addLog("OK connected: $label (127.0.0.1:$boundPort)")
+            }
             statusListener?.invoke(isRunning)
             startForeground(NOTIF_ID, buildNotification("Connected • $label (127.0.0.1:$boundPort)"))
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            addLog("ERROR VpnService failed: ${e.message}")
             stopVpn()
         }
 
@@ -87,16 +113,18 @@ class ArminVpnService : VpnService() {
 
     private fun stopVpn() {
         isRunning = false
+        startedAtMs = 0L
         try {
-            proxyServer?.stop()
+            activeProxyServer?.stop()
         } catch (_: Exception) {
         }
-        proxyServer = null
+        activeProxyServer = null
         try {
             vpnInterface?.close()
         } catch (_: Exception) {
         }
         vpnInterface = null
+        addLog("INFO VpnService stopped")
         statusListener?.invoke(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

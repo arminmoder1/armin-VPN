@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 APP_NAME = "armin-vpn"
-APP_VERSION = "2.0.0"
+APP_VERSION = "3.0.0"
 API_URL = "https://my-safe-net.com/misc/proxylistpro/action"
 
 DEFAULT_EMAIL = ""
@@ -198,6 +198,8 @@ def load_config() -> dict[str, Any]:
         "tunnel_mode": "proxy",
         "last_server": "",
         "auto_renew": True,
+        "split_tunnel": True,
+        "kill_switch": False,
         "language": "fa",
         "servers": get_embedded_servers(),
     }
@@ -218,6 +220,8 @@ def load_config() -> dict[str, Any]:
                 data["tunnel_mode"] = mode if mode in ("proxy", "tun") else "proxy"
                 data["last_server"] = str(loaded.get("last_server", ""))
                 data["auto_renew"] = bool(loaded.get("auto_renew", True))
+                data["split_tunnel"] = bool(loaded.get("split_tunnel", True))
+                data["kill_switch"] = bool(loaded.get("kill_switch", False))
                 lang = str(loaded.get("language", "fa")).strip().lower()
                 data["language"] = lang if lang in ("fa", "en") else "fa"
                 saved_servers = loaded.get("servers")
@@ -250,6 +254,8 @@ def save_config(cfg: dict[str, Any]) -> Path:
         "tunnel_mode": str(cfg.get("tunnel_mode", "proxy")),
         "last_server": str(cfg.get("last_server", "")),
         "auto_renew": bool(cfg.get("auto_renew", True)),
+        "split_tunnel": bool(cfg.get("split_tunnel", True)),
+        "kill_switch": bool(cfg.get("kill_switch", False)),
         "language": str(cfg.get("language", "fa")) if cfg.get("language") in ("fa", "en") else "fa",
         "servers": [
             {

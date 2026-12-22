@@ -103,4 +103,34 @@ object ApiClient {
         }
         return Triple(email, password, SubscriptionResult(false, false, null, null, "", "Account setup failed"))
     }
+
+    fun fetchServerList(email: String): List<ProxyServer> {
+        if (email.isBlank()) return emptyList()
+        return try {
+            val resp = post(
+                mapOf(
+                    "op" to "listvpn",
+                    "source" to "CHV",
+                    "email" to email.trim()
+                )
+            )
+            resp.lines().mapNotNull { line ->
+                val trimmed = line.trim()
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) return@mapNotNull null
+                val parts = trimmed.split("|")
+                if (parts.size < 3) return@mapNotNull null
+                val ep = parts[2].trim().split(":")
+                val host = ep[0].trim()
+                if (host.isEmpty()) return@mapNotNull null
+                ProxyServer(
+                    code = parts[0].trim().lowercase(),
+                    label = parts[1].trim(),
+                    host = host,
+                    port = ep.getOrNull(1)?.toIntOrNull() ?: 3128
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 }

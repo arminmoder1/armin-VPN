@@ -8,6 +8,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLSocket
 
 class LocalProxyServer(
@@ -15,7 +16,9 @@ class LocalProxyServer(
     private val upstreamHost: String,
     private val upstreamPort: Int,
     private val email: String,
-    private val password: String
+    private val password: String,
+    private val splitTunnel: Boolean = true,
+    private val onLog: ((String) -> Unit)? = null
 ) {
     @Volatile
     private var running = false
@@ -26,11 +29,15 @@ class LocalProxyServer(
         Base64.NO_WRAP
     )
 
+    val bytesRx = AtomicLong(0)
+    val bytesTx = AtomicLong(0)
+
     fun start(): Int {
         if (running) return serverSocket?.localPort ?: listenPort
         running = true
         val srv = ServerSocket(listenPort, 64, InetAddress.getByName("127.0.0.1"))
         serverSocket = srv
+        onLog?.invoke("INFO local proxy listening on 127.0.0.1:${srv.localPort}")
         Thread {
             while (running) {
                 try {
@@ -55,7 +62,7 @@ class LocalProxyServer(
     }
 
     private fun handleClient(client: Socket) {
-        var upstream: SSLSocket? = null
+        var upstream: Socket? = null
         try {
             client.soTimeout = 15000
             val cin = client.getInputStream()
@@ -68,6 +75,24 @@ class LocalProxyServer(
             if (parts.size < 2) return
             val method = parts[0].uppercase()
             var target = parts[1]
+
+            if (splitTunnel && method == "CONNECT") {
+                val hostOnly = target.substringBefore(":").trim().lowercase()
+                if (hostOnly.endsWith(".ir")) {
+                    val portNum = target.substringAfter(":", "443").toIntOrNull() ?: 443
+                    val direct = Socket()
+                    direct.connect(InetSocketAddress(hostOnly, portNum), 12000)
+                    upstream = direct
+                    onLog?.invoke("ROUTE direct bypass: $hostOnly")
+                    val cout = client.getOutputStream()
+                    cout.write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+                    cout.flush()
+                    client.soTimeout = 0
+                    direct.soTimeout = 0
+                    relay(cin, cout, direct.getInputStream(), direct.getOutputStream())
+                    return
+                }
+            }
 
             val raw = Socket()
             raw.connect(InetSocketAddress(upstreamHost, upstreamPort), 12000)
@@ -140,15 +165,15 @@ class LocalProxyServer(
     }
 
     private fun relay(cIn: InputStream, cOut: OutputStream, uIn: InputStream, uOut: OutputStream) {
-        val t1 = Thread { copyStream(cIn, uOut) }
-        val t2 = Thread { copyStream(uIn, cOut) }
+        val t1 = Thread { copyStream(cIn, uOut, bytesTx) }
+        val t2 = Thread { copyStream(uIn, cOut, bytesRx) }
         t1.start()
         t2.start()
         t1.join()
         t2.join()
     }
 
-    private fun copyStream(src: InputStream, dst: OutputStream) {
+    private fun copyStream(src: InputStream, dst: OutputStream, counter: AtomicLong) {
         val buf = ByteArray(16384)
         try {
             while (true) {
@@ -156,6 +181,7 @@ class LocalProxyServer(
                 if (n <= 0) break
                 dst.write(buf, 0, n)
                 dst.flush()
+                counter.addAndGet(n.toLong())
             }
         } catch (_: Exception) {
         }

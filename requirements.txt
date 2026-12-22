@@ -1,6 +1,6 @@
-# Core runtime uses Python standard library only.
-# Optional System Tray support:
+# Modern Stitch desktop UI + System Tray:
+pywebview>=5.0
 pystray>=0.19.5
 Pillow>=10.0.0
-# Optional standalone build dependency:
+# Standalone build dependency:
 pyinstaller>=6.0

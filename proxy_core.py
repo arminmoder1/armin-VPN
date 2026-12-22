@@ -153,7 +153,13 @@ def read_http_header(sock: socket.socket, max_bytes: int = 65536) -> tuple[bytes
     return bytes(buf), b""
 
 
-def relay_bidirectional(client: socket.socket, upstream: socket.socket, stop_event: threading.Event, idle_timeout: float = 120.0) -> None:
+def relay_bidirectional(
+    client: socket.socket,
+    upstream: socket.socket,
+    stop_event: threading.Event,
+    idle_timeout: float = 120.0,
+    on_bytes: Callable[[int, int], None] | None = None,
+) -> None:
     """Relay data in both directions until either side closes or stop_event is set."""
     sockets = [client, upstream]
     last_active = time.monotonic()
@@ -181,6 +187,14 @@ def relay_bidirectional(client: socket.socket, upstream: socket.socket, stop_eve
                     dst.sendall(data)
                 except OSError:
                     return
+                if on_bytes:
+                    try:
+                        if src is client:
+                            on_bytes(len(data), 0)
+                        else:
+                            on_bytes(0, len(data))
+                    except Exception:
+                        pass
                 last_active = time.monotonic()
     finally:
         for s in sockets:
@@ -206,6 +220,7 @@ class LocalHTTPSProxyServer:
         email: str = "",
         password: str = "",
         verify_tls: bool = True,
+        split_tunnel: bool = True,
         on_log: Callable[[str], None] | None = None,
     ) -> None:
         self.listen_host = listen_host
@@ -215,6 +230,7 @@ class LocalHTTPSProxyServer:
         self.email = email
         self.password = password
         self.verify_tls = verify_tls
+        self.split_tunnel = split_tunnel
         self._on_log = on_log
 
         self._server_sock: socket.socket | None = None
@@ -224,7 +240,14 @@ class LocalHTTPSProxyServer:
         self._auth_header = make_basic_auth_header(email, password)
         self._tls_ctx = create_tls_context(verify=verify_tls)
         self.active_connections = 0
+        self.bytes_tx = 0
+        self.bytes_rx = 0
         self._conn_lock = threading.Lock()
+
+    def _record_bytes(self, tx: int, rx: int) -> None:
+        with self._conn_lock:
+            self.bytes_tx += tx
+            self.bytes_rx += rx
 
     def _log(self, msg: str) -> None:
         if self._on_log:
@@ -344,6 +367,19 @@ class LocalHTTPSProxyServer:
             method = parts[0].upper()
             target = parts[1]
 
+            if self.split_tunnel and method == "CONNECT":
+                host_only = target.rsplit(":", 1)[0].strip().lower()
+                if host_only.endswith(".ir"):
+                    port_num = int(target.rsplit(":", 1)[1]) if ":" in target else 443
+                    direct_sock = socket.create_connection((host_only, port_num), timeout=15.0)
+                    client_sock.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                    if leftover:
+                        direct_sock.sendall(leftover)
+                    client_sock.settimeout(None)
+                    direct_sock.settimeout(None)
+                    relay_bidirectional(client_sock, direct_sock, self._stop_event, on_bytes=self._record_bytes)
+                    return
+
             upstream_sock = self._connect_upstream(timeout=15.0)
 
             if method == "CONNECT":
@@ -376,7 +412,7 @@ class LocalHTTPSProxyServer:
                         upstream_sock.sendall(leftover)
                     client_sock.settimeout(None)
                     upstream_sock.settimeout(None)
-                    relay_bidirectional(client_sock, upstream_sock, self._stop_event)
+                    relay_bidirectional(client_sock, upstream_sock, self._stop_event, on_bytes=self._record_bytes)
                     return
                 else:
                     # Forward upstream error status (e.g., 407 Proxy Authentication Required)
@@ -411,7 +447,7 @@ class LocalHTTPSProxyServer:
 
             client_sock.settimeout(None)
             upstream_sock.settimeout(None)
-            relay_bidirectional(client_sock, upstream_sock, self._stop_event)
+            relay_bidirectional(client_sock, upstream_sock, self._stop_event, on_bytes=self._record_bytes)
         except ssl.SSLError as exc:
             self._log(f"TLS error to {self.upstream_host}:{self.upstream_port}: {exc}")
             try:

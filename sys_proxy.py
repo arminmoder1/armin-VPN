@@ -58,7 +58,7 @@ class SystemProxyManager:
         except FileNotFoundError:
             return False, None, None
 
-    def _enable_windows(self, host: str, port: int) -> tuple[bool, str]:
+    def _enable_windows(self, host: str, port: int, split_tunnel: bool = True) -> tuple[bool, str]:
         try:
             import winreg
 
@@ -77,12 +77,15 @@ class SystemProxyManager:
 
                 winreg.SetValueEx(key, "ProxyEnable", 0, winreg.REG_DWORD, 1)
                 winreg.SetValueEx(key, "ProxyServer", 0, winreg.REG_SZ, f"{host}:{port}")
+                override = "localhost;127.*;10.*;172.16.*;192.168.*;<local>"
+                if split_tunnel:
+                    override = f"*.ir;{override}"
                 winreg.SetValueEx(
                     key,
                     "ProxyOverride",
                     0,
                     winreg.REG_SZ,
-                    "localhost;127.*;10.*;172.16.*;192.168.*;<local>",
+                    override,
                 )
 
             self._active = True
@@ -201,11 +204,11 @@ class SystemProxyManager:
         return True, "System proxy restored."
 
     # ---- Public API ----
-    def enable(self, host: str = "127.0.0.1", port: int = 8080) -> tuple[bool, str]:
+    def enable(self, host: str = "127.0.0.1", port: int = 8080, split_tunnel: bool = True) -> tuple[bool, str]:
         """Backup current OS proxy settings and enable the local proxy."""
         with self._lock:
             if sys.platform == "win32":
-                return self._enable_windows(host, port)
+                return self._enable_windows(host, port, split_tunnel=split_tunnel)
             if sys.platform.startswith("linux"):
                 return self._enable_linux(host, port)
             self._active = False

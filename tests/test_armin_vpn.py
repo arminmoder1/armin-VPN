@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from config import APP_NAME, DEFAULT_EMAIL, DEFAULT_PASSWORD, generate_random_account
+from config import APP_NAME, APP_VERSION, DEFAULT_EMAIL, DEFAULT_PASSWORD, generate_random_account
+from desktop_ui import DesktopBridge, _find_ui_index
 from gui import find_asset
 from i18n import TRANSLATIONS, tr
 from sys_proxy import SystemProxyManager
@@ -47,6 +48,24 @@ class TestArminVPN(unittest.TestCase):
     def test_icons_present(self) -> None:
         self.assertIsNotNone(find_asset("armin_vpn.png"))
         self.assertIsNotNone(find_asset("armin_vpn.ico"))
+
+    def test_version_and_stitch_ui_assets(self) -> None:
+        self.assertEqual(APP_VERSION, "3.0.0")
+        ui_index = _find_ui_index()
+        self.assertTrue(ui_index.is_file())
+        self.assertTrue((ui_index.parent / "styles.css").is_file())
+        self.assertTrue((ui_index.parent / "app.js").is_file())
+
+    def test_desktop_bridge_state_and_toggles(self) -> None:
+        bridge = DesktopBridge(start_background=False)
+        st = bridge.get_state()
+        self.assertIn("split_tunnel", st)
+        self.assertIn("kill_switch", st)
+        self.assertEqual(len(st["servers"]), 40)
+        prev_ks = st["kill_switch"]
+        st2 = bridge.toggle_setting("kill_switch")
+        self.assertEqual(st2["kill_switch"], not prev_ks)
+        bridge.toggle_setting("kill_switch")
 
 
 if __name__ == "__main__":
